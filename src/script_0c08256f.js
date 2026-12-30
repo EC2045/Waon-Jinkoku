@@ -1,4 +1,4 @@
-const supportedLanguages = ['ja', 'en', 'eo'];
+const supportedLanguages = ['ja', ...["en", "ar", "zh-Hans", "zh-Hant", "ko", "es", "eo"]];
 let messages = {};
 let modalTrigger = null;
 let activeModal = null;
@@ -83,7 +83,7 @@ async function setPortalLanguage(language, remember = true) {
     const request = ++languageRequest;
     if (!supportedLanguages.includes(language)) language = 'ja';
     try {
-        const response = await fetch(`${language}.lang?v=20261103-people1`);
+        const response = await fetch(`${language}.lang?v=20261103-locales`);
         if (!response.ok) throw new Error('Language unavailable');
         const data = parseLanguage(await response.text());
         if (request !== languageRequest) return;
@@ -95,16 +95,30 @@ async function setPortalLanguage(language, remember = true) {
         document.querySelectorAll('[data-lang-alt]').forEach(el => el.alt = t(el.dataset.langAlt));
         document.querySelectorAll('[data-lang-aria]').forEach(el => el.setAttribute('aria-label', t(el.dataset.langAria)));
         document.documentElement.lang = language;
+        document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
         document.getElementById('portal-language').value = language;
-        if (remember) writePreference('user-lang-setting', language);
+        if (remember) {
+            writePreference('user-lang-setting', language);
+            writePreference('ec2045-basic-language', language);
+        }
     } catch (error) {
         console.warn(error);
         if (request === languageRequest && language !== 'ja') await setPortalLanguage('ja', false);
     }
 }
-const preferred = readPreference('user-lang-setting');
-const browserLanguage = (navigator.languages || [navigator.language]).map(code => code.split('-')[0]).find(code => supportedLanguages.includes(code));
-setPortalLanguage(supportedLanguages.includes(preferred) ? preferred : browserLanguage || 'ja', false);
+const urlLanguage = new URL(location.href).searchParams.get('lang');
+const preferred = supportedLanguages.includes(urlLanguage) ? urlLanguage
+    : readPreference('ec2045-basic-language') || readPreference('user-lang-setting');
+function detectBrowserLanguage() {
+    for (const preference of navigator.languages || [navigator.language]) {
+      const locale = String(preference).toLowerCase();
+      const base = locale.split('-')[0];
+      const key = base === 'zh' ? (/^zh-(?:hant|tw|hk|mo)(?:-|$)/.test(locale) ? 'zh-Hant' : 'zh-Hans') : base;
+      if (supportedLanguages.includes(key)) return key;
+    }
+    return 'ja';
+}
+setPortalLanguage(supportedLanguages.includes(preferred) ? preferred : detectBrowserLanguage(), false);
 document.getElementById('portal-language').addEventListener('change', event => setPortalLanguage(event.target.value));
 switchTab(location.hash.slice(1) || 'tab-home');
 
